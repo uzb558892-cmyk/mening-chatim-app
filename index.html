@@ -1,97 +1,93 @@
 <!DOCTYPE html>
 <html lang="uz">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Mening Telegram</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0ea5e9">
+<title>Mening Chatim</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 </head>
-<body class="bg-slate-900 text-slate-100 h-screen flex flex-col md:flex-row">
+<body class="bg-slate-100 text-slate-800 overflow-hidden" style="height:100dvh">
 
-    <!-- Login Modal -->
-    <div id="auth-modal" class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4">
-        <div class="bg-slate-800 p-6 rounded-2xl w-full max-w-sm shadow-xl border border-slate-700">
-            <h2 class="text-xl font-bold mb-4 text-center text-blue-400">Telegram'ga kirish</h2>
-            <p class="text-sm text-slate-400 mb-4 text-center">Ismingizni kiriting:</p>
-            <input type="text" id="username-input" placeholder="Masalan: Anvar" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 mb-4 focus:outline-none focus:border-blue-500 text-white">
-            <button onclick="login()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3 rounded-xl transition">Kirish</button>
-        </div>
+<!-- Kirish -->
+<div id="login" class="h-full flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl shadow p-6 w-full max-w-sm space-y-4 text-center">
+    <div class="text-5xl">💬</div>
+    <h1 class="text-xl font-bold">Mening Chatim</h1>
+    <input id="name" maxlength="30" placeholder="Ismingiz" class="w-full border rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-sky-400">
+    <button id="login-btn" class="w-full bg-sky-500 text-white rounded-xl py-3 font-semibold">Kirish</button>
+  </div>
+</div>
+
+<!-- Ilova -->
+<div id="app" class="hidden h-full flex">
+
+  <aside id="sidebar" class="flex md:flex flex-col w-full md:w-80 bg-white border-r">
+    <div class="bg-sky-500 text-white px-4 py-3 flex items-center gap-2" style="padding-top:max(env(safe-area-inset-top),.75rem)">
+      <div id="me" class="flex-1 font-semibold truncate"></div>
+      <button id="new-room" class="text-xl px-2" aria-label="Yangi guruh yoki kanal">➕</button>
+      <button id="logout" class="text-sm px-2">Chiqish</button>
+    </div>
+    <div class="flex-1 overflow-y-auto">
+      <div class="px-4 pt-3 pb-1 text-xs text-slate-400">Guruhlar va kanallar</div>
+      <div id="rooms-list"></div>
+      <div class="px-4 pt-3 pb-1 text-xs text-slate-400">Foydalanuvchilar</div>
+      <div id="users-list"></div>
+    </div>
+  </aside>
+
+  <main id="chatpane" class="flex md:flex flex-col flex-1 min-w-0 bg-sky-50 hidden">
+    <div class="bg-white border-b px-2 py-2 flex items-center gap-2" style="padding-top:max(env(safe-area-inset-top),.5rem)">
+      <button id="back" class="md:hidden text-xl px-2" aria-label="Orqaga">←</button>
+      <div class="flex-1 min-w-0">
+        <div id="title" class="font-semibold truncate"></div>
+        <div id="status" class="text-xs text-slate-400 truncate"></div>
+      </div>
+      <button id="search-btn" class="text-xl px-2" aria-label="Qidirish">🔍</button>
     </div>
 
-    <!-- Sidebar: Chatlar ro'yxati -->
-    <div class="w-full md:w-80 bg-slate-800 border-r border-slate-700 flex flex-col h-1/3 md:h-full">
-        <div class="p-4 border-b border-slate-700 flex justify-between items-center">
-            <div class="flex items-center space-x-3">
-                <div class="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center font-bold text-lg" id="my-avatar">U</div>
-                <div>
-                    <h2 class="font-bold text-sm" id="my-name">Foydalanuvchi</h2>
-                    <span class="text-xs text-emerald-400">online</span>
-                </div>
-            </div>
-            <button onclick="logout()" class="text-xs text-slate-400 hover:text-red-400">Chiqish</button>
-        </div>
-        
-        <!-- Umumiy guruh tugmasi -->
-        <div onclick="selectGroupChat()" class="p-3.5 flex items-center space-x-3 cursor-pointer hover:bg-slate-700/50 transition border-b border-slate-700/50 bg-slate-700/30" id="group-tab">
-            <div class="w-10 h-10 rounded-full bg-emerald-600 flex items-center justify-center font-bold text-white">👥</div>
-            <div>
-                <div class="font-bold text-sm">Umumiy Guruh</div>
-                <div class="text-xs text-emerald-400">Hamma qo'shilgan</div>
-            </div>
-        </div>
-
-        <div class="p-3 bg-slate-800/50 text-xs font-semibold text-slate-400 uppercase tracking-wider">Shaxsiy chatlar (Lichka)</div>
-        <div id="users-list" class="flex-1 overflow-y-auto divide-y divide-slate-700/50">
-            <!-- Foydalanuvchilar shu yerga chiqadi -->
-        </div>
+    <div id="searchbar" class="hidden bg-white border-b px-3 py-2">
+      <input id="q" placeholder="Xabarlardan qidirish…" class="w-full border rounded-full px-4 py-2 outline-none focus:ring-2 focus:ring-sky-400">
     </div>
 
-    <!-- Chat Oynasi -->
-    <div class="flex-1 flex flex-col h-2/3 md:h-full bg-slate-900">
-        <!-- Chat Header -->
-        <div id="chat-header" class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex items-center">
-            <span class="text-slate-400 text-sm">Suhbatni boshlash uchun chapdan "Umumiy Guruh" yoki biror kishini tanlang</span>
-        </div>
+    <div id="messages" class="flex-1 overflow-y-auto overscroll-contain p-3 space-y-2"></div>
 
-        <!-- Messages Area -->
-        <div id="messages" class="flex-1 overflow-y-auto p-4 space-y-3 flex flex-col">
-            <div class="text-center text-slate-500 my-auto text-sm">Chatni tanlang</div>
-        </div>
+    <div id="typing" class="px-4 h-5 text-xs text-sky-600"></div>
 
-        <!-- Input Area -->
-        <div id="input-area" class="bg-slate-800 border-t border-slate-700 p-3 hidden">
-            <!-- Reply Preview Bar -->
-            <div id="reply-preview-bar" class="hidden items-center justify-between bg-slate-900/60 px-3 py-1.5 rounded-lg mb-2 text-xs border-l-2 border-blue-500">
-                <div>
-                    <span class="text-blue-400 font-bold" id="reply-to-user">Kimga</span>
-                    <p class="text-slate-300 truncate" id="reply-to-text">Xabar...</p>
-                </div>
-                <button onclick="cancelReply()" class="text-slate-400 hover:text-red-400 font-bold px-2">✕</button>
-            </div>
-
-            <form onsubmit="sendMessage(event)" class="flex gap-2 items-center">
-                <label class="cursor-pointer bg-slate-700 hover:bg-slate-600 p-3 rounded-xl text-slate-300 transition flex items-center justify-center">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
-                    </svg>
-                    <input type="file" id="file-input" class="hidden" onchange="handleFileSelect(event)">
-                </label>
-                
-                <input type="text" id="message-input" placeholder="Xabar yozing..." autocomplete="off" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 focus:outline-none focus:border-blue-500 text-white text-sm">
-                
-                <button type="button" id="mic-btn" onclick="toggleVoiceRecording()" class="bg-slate-700 hover:bg-slate-600 p-3 rounded-xl text-slate-300 transition flex items-center justify-center" title="Ovozli xabar">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 100-6 3 3 0 000 6z" />
-                    </svg>
-                </button>
-
-                <button type="submit" class="bg-blue-600 hover:bg-blue-500 px-5 py-3 rounded-xl font-semibold text-white transition">Yuborish</button>
-            </form>
-            <div id="file-preview" class="text-xs text-emerald-400 mt-2 hidden"></div>
-        </div>
+    <div id="banner" class="hidden bg-white border-t px-3 py-2 flex items-center gap-2 text-sm">
+      <div id="banner-text" class="flex-1 truncate text-sky-700"></div>
+      <button id="banner-x" class="px-2">✕</button>
     </div>
 
-    <script src="app.js"></script>
+    <div id="inputbar" class="bg-white border-t p-2 flex items-center gap-2" style="padding-bottom:max(env(safe-area-inset-bottom),.5rem)">
+      <label class="text-2xl px-1 cursor-pointer">📎<input id="file" type="file" class="hidden"></label>
+      <input id="input" placeholder="Xabar yozing…" autocomplete="off" class="flex-1 min-w-0 border rounded-full px-4 py-2 outline-none focus:ring-2 focus:ring-sky-400">
+      <button id="mic" class="text-xl w-10 h-10 rounded-full" aria-label="Ovozli xabar">🎤</button>
+      <button id="send" class="bg-sky-500 text-white w-10 h-10 rounded-full" aria-label="Yuborish">➤</button>
+    </div>
+    <div id="readonly" class="hidden bg-white border-t p-3 text-center text-sm text-slate-400">Bu kanalda faqat egasi yozadi</div>
+  </main>
+</div>
+
+<!-- Yangi guruh/kanal -->
+<div id="modal" class="hidden fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl p-5 w-full max-w-sm space-y-3">
+    <h2 class="font-bold">Yangi guruh yoki kanal</h2>
+    <input id="rname" maxlength="40" placeholder="Nomi" class="w-full border rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-sky-400">
+    <select id="rkind" class="w-full border rounded-xl px-3 py-3 bg-white">
+      <option value="group">👥 Guruh (hamma yoza oladi)</option>
+      <option value="channel">📢 Kanal (faqat siz yozasiz)</option>
+    </select>
+    <div class="flex gap-2">
+      <button id="rcancel" class="flex-1 border rounded-xl py-2">Bekor qilish</button>
+      <button id="rcreate" class="flex-1 bg-sky-500 text-white rounded-xl py-2 font-semibold">Yaratish</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="hidden fixed top-3 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-sm px-4 py-2 rounded-xl z-50 max-w-[90%]"></div>
+
+<script src="app.js"></script>
 </body>
 </html>
