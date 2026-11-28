@@ -1,107 +1,218 @@
 <!DOCTYPE html>
 <html lang="uz">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mening Chatim</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mening Telegram</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
-<body class="bg-slate-900 text-white h-screen flex flex-col">
+<body class="bg-slate-900 text-slate-100 h-screen flex flex-col md:flex-row">
 
-  <!-- Kirish oynasi -->
-  <div id="login-screen" class="flex-1 flex items-center justify-center p-4">
-    <div class="bg-slate-800 p-6 rounded-2xl w-full max-w-sm shadow-xl">
-      <h1 class="text-2xl font-bold text-center mb-2 text-sky-400">Onlayn Chat</h1>
-      <p class="text-slate-400 text-sm text-center mb-6">Suhbatga qoʻshilish uchun ismingizni yozing</p>
-      <input id="username-input" type="text" placeholder="Ismingiz..." class="w-full p-3 rounded-xl bg-slate-700 text-white outline-none mb-4 focus:ring-2 focus:ring-sky-500" />
-      <button onclick="joinChat()" class="w-full bg-sky-500 hover:bg-sky-600 py-3 rounded-xl font-semibold transition">Kirish</button>
-    </div>
-  </div>
-
-  <!-- Asosiy Chat oynasi -->
-  <div id="chat-screen" class="hidden flex-1 flex flex-col max-w-2xl w-full mx-auto bg-slate-800 shadow-2xl h-full">
-    <!-- Yuqori qism -->
-    <div class="p-4 bg-slate-900/50 border-b border-slate-700 flex justify-between items-center">
-      <div>
-        <h2 class="font-bold text-lg text-sky-400">Umumiy Guruh</h2>
-        <span class="text-xs text-emerald-400">● Onlayn</span>
-      </div>
-      <span id="current-user" class="text-sm bg-slate-700 px-3 py-1 rounded-full"></span>
-    </div>
-
-    <!-- Xabarlar ro'yxati -->
-    <div id="messages-box" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
-
-    <!-- Xabar yozish joyi -->
-    <form onsubmit="sendMessage(event)" class="p-3 bg-slate-900/50 border-t border-slate-700 flex gap-2">
-      <input id="msg-input" type="text" placeholder="Xabar yozing..." autocomplete="off" class="flex-1 p-3 rounded-xl bg-slate-700 text-white outline-none focus:ring-2 focus:ring-sky-500" />
-      <button type="submit" class="bg-sky-500 hover:bg-sky-600 px-5 rounded-xl font-semibold transition">Yuborish</button>
-    </form>
-  </div>
-
-  <script>
-    const SUPABASE_URL = 'https://grhsiagkcwkuepbrkddk.supabase.co';
-    const SUPABASE_KEY = 'sb_publishable_-EaPGxdylUzRAiQ8rfUYGw_mPaqg1UI';
-    
-    const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-    let username = localStorage.getItem('chat_username') || '';
-
-    if (username) showChat();
-
-    function joinChat() {
-      const input = document.getElementById('username-input').value.trim();
-      if (!input) return alert('Iltimos, ismingizni yozing!');
-      username = input;
-      localStorage.setItem('chat_username', username);
-      showChat();
-    }
-
-    function showChat() {
-      document.getElementById('login-screen').classList.add('hidden');
-      document.getElementById('chat-screen').classList.remove('hidden');
-      document.getElementById('current-user').innerText = username;
-      loadMessages();
-      listenNewMessages();
-    }
-
-    async function loadMessages() {
-      const { data } = await supabaseClient.from('messages').select('*').order('created_at', { ascending: true }).limit(100);
-      const box = document.getElementById('messages-box');
-      box.innerHTML = '';
-      if (data) data.forEach(addMessageToUI);
-    }
-
-    function listenNewMessages() {
-      supabaseClient.channel('public:messages')
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => {
-          addMessageToUI(payload.new);
-        }).subscribe();
-    }
-
-    function addMessageToUI(msg) {
-      const box = document.getElementById('messages-box');
-      const isMe = msg.username === username;
-      const div = document.createElement('div');
-      div.className = `flex flex-col ${isMe ? 'items-end' : 'items-start'}`;
-      div.innerHTML = `
-        <span class="text-xs text-slate-400 mb-1 px-1">${msg.username}</span>
-        <div class="${isMe ? 'bg-sky-600 text-white' : 'bg-slate-700 text-slate-100'} px-4 py-2 rounded-2xl max-w-xs break-words">
-          ${msg.content}
+    <!-- Login Modal -->
+    <div id="auth-modal" class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4">
+        <div class="bg-slate-800 p-6 rounded-2xl w-full max-w-sm shadow-xl border border-slate-700">
+            <h2 class="text-xl font-bold mb-4 text-center text-blue-400">Telegram'ga kirish</h2>
+            <p class="text-sm text-slate-400 mb-4 text-center">Ismingizni kiriting:</p>
+            <input type="text" id="username-input" placeholder="Masalan: Anvar" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 mb-4 focus:outline-none focus:border-blue-500 text-white">
+            <button onclick="login()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3 rounded-xl transition">Kirish</button>
         </div>
-      `;
-      box.appendChild(div);
-      box.scrollTop = box.scrollHeight;
-    }
+    </div>
 
-    async function sendMessage(e) {
-      e.preventDefault();
-      const input = document.getElementById('msg-input');
-      const content = input.value.trim();
-      if (!content) return;
-      input.value = '';
-      await supabaseClient.from('messages').insert([{ username, content }]);
-    }
-  </script>
+    <!-- Sidebar: Foydalanuvchilar ro'yxati -->
+    <div class="w-full md:w-80 bg-slate-800 border-r border-slate-700 flex flex-col h-1/3 md:h-full">
+        <div class="p-4 border-b border-slate-700 flex justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center font-bold text-lg" id="my-avatar">U</div>
+                <div>
+                    <h2 class="font-bold text-sm" id="my-name">Foydalanuvchi</h2>
+                    <span class="text-xs text-emerald-400">online</span>
+                </div>
+            </div>
+            <button onclick="logout()" class="text-xs text-slate-400 hover:text-red-400">Chiqish</button>
+        </div>
+        <div class="p-3 bg-slate-800/50 text-xs font-semibold text-slate-400 uppercase tracking-wider">Foydalanuvchilar (Lichka)</div>
+        <div id="users-list" class="flex-1 overflow-y-auto divide-y divide-slate-700/50">
+            <!-- Foydalanuvchilar shu yerga chiqadi -->
+        </div>
+    </div>
+
+    <!-- Chat Oynasi -->
+    <div class="flex-1 flex flex-col h-2/3 md:h-full bg-slate-900">
+        <!-- Chat Header -->
+        <div id="chat-header" class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex items-center">
+            <span class="text-slate-400 text-sm">Suhbatlashish uchun chapdan biror kishini tanlang</span>
+        </div>
+
+        <!-- Messages Area -->
+        <div id="messages" class="flex-1 overflow-y-auto p-4 space-y-3 flex flex-col">
+            <div class="text-center text-slate-500 my-auto text-sm">Hali xabarlar yo'q</div>
+        </div>
+
+        <!-- Input Area -->
+        <div id="input-area" class="bg-slate-800 border-t border-slate-700 p-3 hidden">
+            <form onsubmit="sendPrivateMessage(event)" class="flex gap-2">
+                <input type="text" id="message-input" placeholder="Xabar yozing..." autocomplete="off" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 focus:outline-none focus:border-blue-500 text-white text-sm">
+                <button type="submit" class="bg-blue-600 hover:bg-blue-500 px-5 py-3 rounded-xl font-semibold text-white transition">Yuborish</button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        const SUPABASE_URL = 'https://grhsiagkcwkuepbrkddk.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable_-EaPGxdylUzRAiQ8rfUYGw_mPaqg1UI';
+        const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        let currentUser = localStorage.getItem('chat_username');
+        let selectedUser = null;
+
+        window.onload = () => {
+            if (currentUser) {
+                document.getElementById('auth-modal').style.display = 'none';
+                document.getElementById('my-name').innerText = currentUser;
+                document.getElementById('my-avatar').innerText = currentUser.charAt(0).toUpperCase();
+                registerAndLoadUsers();
+            }
+        };
+
+        async function login() {
+            const name = document.getElementById('username-input').value.trim();
+            if (!name) return alert('Ismingizni kiriting!');
+            
+            currentUser = name;
+            localStorage.setItem('chat_username', name);
+
+            await client.from('profiles').upsert({ username: name }, { onConflict: 'username' });
+
+            document.getElementById('auth-modal').style.display = 'none';
+            document.getElementById('my-name').innerText = currentUser;
+            document.getElementById('my-avatar').innerText = currentUser.charAt(0).toUpperCase();
+            registerAndLoadUsers();
+        }
+
+        function logout() {
+            localStorage.removeItem('chat_username');
+            location.reload();
+        }
+
+        async function registerAndLoadUsers() {
+            await client.from('profiles').upsert({ username: currentUser }, { onConflict: 'username' });
+            loadUsers();
+            subscribeUsers();
+        }
+
+        async function loadUsers() {
+            const { data, error } = await client.from('profiles').select('*');
+            if (error) return;
+
+            const list = document.getElementById('users-list');
+            list.innerHTML = '';
+
+            data.forEach(user => {
+                if (user.username === currentUser) return;
+
+                const div = document.createElement('div');
+                div.className = `p-3 flex items-center space-x-3 cursor-pointer hover:bg-slate-700/50 transition ${selectedUser === user.username ? 'bg-slate-700' : ''}`;
+                div.onclick = () => selectChat(user.username);
+                div.innerHTML = `
+                    <div class="w-10 h-10 rounded-full bg-slate-700 flex items-center justify-center font-bold text-blue-400">${user.username.charAt(0).toUpperCase()}</div>
+                    <div>
+                        <div class="font-bold text-sm">${user.username}</div>
+                        <div class="text-xs text-slate-400">Shaxsiy chat</div>
+                    </div>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        function subscribeUsers() {
+            client.channel('public:profiles')
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
+                    loadUsers();
+                })
+                .subscribe();
+        }
+
+        function selectChat(username) {
+            selectedUser = username;
+            document.getElementById('chat-header').innerHTML = `
+                <div class="flex items-center space-x-3">
+                    <div class="w-9 h-9 rounded-full bg-slate-700 flex items-center justify-center font-bold text-blue-400">${username.charAt(0).toUpperCase()}</div>
+                    <div>
+                        <h3 class="font-bold text-sm">${username}</h3>
+                        <span class="text-xs text-emerald-400">shaxsiy chat</span>
+                    </div>
+                </div>
+            `;
+            document.getElementById('input-area').style.display = 'block';
+            loadPrivateMessages();
+            subscribeMessages();
+        }
+
+        async function loadPrivateMessages() {
+            const { data, error } = await client
+                .from('private_messages')
+                .select('*')
+                .or(`and(sender.eq.${currentUser},receiver.eq.${selectedUser}),and(sender.eq.${selectedUser},receiver.eq.${currentUser})`)
+                .order('inserted_at', { ascending: true });
+
+            if (error) return;
+
+            const container = document.getElementById('messages');
+            container.innerHTML = '';
+            data.forEach(msg => appendMessage(msg));
+        }
+
+        function appendMessage(msg) {
+            const container = document.getElementById('messages');
+            const isMe = msg.sender === currentUser;
+
+            const div = document.createElement('div');
+            div.className = `flex flex-col max-w-[75%] ${isMe ? 'self-end items-end' : 'self-start items-start'} mb-2`;
+
+            const timeStr = new Date(msg.inserted_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+            div.innerHTML = `
+                <div class="px-4 py-2.5 rounded-2xl text-sm ${isMe ? 'bg-blue-600 text-white rounded-br-none' : 'bg-slate-800 text-slate-100 border border-slate-700 rounded-bl-none'} shadow">
+                    ${escapeHtml(msg.content)}
+                </div>
+                <div class="text-[10px] text-slate-500 px-1 mt-0.5">${timeStr}</div>
+            `;
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function subscribeMessages() {
+            client.channel('public:private_messages')
+                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'private_messages' }, payload => {
+                    const msg = payload.new;
+                    if ((msg.sender === currentUser && msg.receiver === selectedUser) || 
+                        (msg.sender === selectedUser && msg.receiver === currentUser)) {
+                        appendMessage(msg);
+                    }
+                })
+                .subscribe();
+        }
+
+        async function sendPrivateMessage(e) {
+            e.preventDefault();
+            const input = document.getElementById('message-input');
+            const content = input.value.trim();
+            if (!content || !selectedUser) return;
+
+            input.value = '';
+
+            await client.from('private_messages').insert([{
+                sender: currentUser,
+                receiver: selectedUser,
+                content: content
+            }]);
+        }
+
+        function escapeHtml(text) {
+            const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+            return text.replace(/[&<>"']/g, function(m) { return map[m]; });
+        }
+    </script>
 </body>
 </html>
