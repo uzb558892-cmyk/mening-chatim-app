@@ -19,7 +19,7 @@
         </div>
     </div>
 
-    <!-- Sidebar: Foydalanuvchilar ro'yxati -->
+    <!-- Sidebar: Chatlar ro'yxati -->
     <div class="w-full md:w-80 bg-slate-800 border-r border-slate-700 flex flex-col h-1/3 md:h-full">
         <div class="p-4 border-b border-slate-700 flex justify-between items-center">
             <div class="flex items-center space-x-3">
@@ -31,7 +31,17 @@
             </div>
             <button onclick="logout()" class="text-xs text-slate-400 hover:text-red-400">Chiqish</button>
         </div>
-        <div class="p-3 bg-slate-800/50 text-xs font-semibold text-slate-400 uppercase tracking-wider">Foydalanuvchilar (Lichka)</div>
+        
+        <!-- Umumiy guruh tugmasi -->
+        <div onclick="selectGroupChat()" class="p-3.5 flex items-center space-x-3 cursor-pointer hover:bg-slate-700/50 transition border-b border-slate-700/50 bg-slate-700/30" id="group-tab">
+            <div class="w-10 h-10 rounded-full bg-emerald-600 flex items-center justify-center font-bold text-white">👥</div>
+            <div>
+                <div class="font-bold text-sm">Umumiy Guruh</div>
+                <div class="text-xs text-emerald-400">Hamma qo'shilgan</div>
+            </div>
+        </div>
+
+        <div class="p-3 bg-slate-800/50 text-xs font-semibold text-slate-400 uppercase tracking-wider">Shaxsiy chatlar (Lichka)</div>
         <div id="users-list" class="flex-1 overflow-y-auto divide-y divide-slate-700/50">
             <!-- Foydalanuvchilar shu yerga chiqadi -->
         </div>
@@ -41,17 +51,17 @@
     <div class="flex-1 flex flex-col h-2/3 md:h-full bg-slate-900">
         <!-- Chat Header -->
         <div id="chat-header" class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex items-center">
-            <span class="text-slate-400 text-sm">Suhbatlashish uchun chapdan biror kishini tanlang</span>
+            <span class="text-slate-400 text-sm">Suhbatni boshlash uchun chapdan "Umumiy Guruh" yoki biror kishini tanlang</span>
         </div>
 
         <!-- Messages Area -->
         <div id="messages" class="flex-1 overflow-y-auto p-4 space-y-3 flex flex-col">
-            <div class="text-center text-slate-500 my-auto text-sm">Hali xabarlar yo'q</div>
+            <div class="text-center text-slate-500 my-auto text-sm">Chatni tanlang</div>
         </div>
 
         <!-- Input Area -->
         <div id="input-area" class="bg-slate-800 border-t border-slate-700 p-3 hidden">
-            <form onsubmit="sendPrivateMessage(event)" class="flex gap-2 items-center">
+            <form onsubmit="sendMessage(event)" class="flex gap-2 items-center">
                 <label class="cursor-pointer bg-slate-700 hover:bg-slate-600 p-3 rounded-xl text-slate-300 transition flex items-center justify-center">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
@@ -71,8 +81,10 @@
         const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
         let currentUser = localStorage.getItem('chat_username');
+        let currentChatType = null; // 'group' yoki 'private'
         let selectedUser = null;
         let selectedFile = null;
+        let activeSubscription = null;
 
         window.onload = () => {
             if (currentUser) {
@@ -80,6 +92,7 @@
                 document.getElementById('my-name').innerText = currentUser;
                 document.getElementById('my-avatar').innerText = currentUser.charAt(0).toUpperCase();
                 registerAndLoadUsers();
+                selectGroupChat(); // Avtomatik umumiy guruh ochiladi
             }
         };
 
@@ -96,6 +109,7 @@
             document.getElementById('my-name').innerText = currentUser;
             document.getElementById('my-avatar').innerText = currentUser.charAt(0).toUpperCase();
             registerAndLoadUsers();
+            selectGroupChat();
         }
 
         function logout() {
@@ -120,8 +134,8 @@
                 if (user.username === currentUser) return;
 
                 const div = document.createElement('div');
-                div.className = `p-3 flex items-center space-x-3 cursor-pointer hover:bg-slate-700/50 transition ${selectedUser === user.username ? 'bg-slate-700' : ''}`;
-                div.onclick = () => selectChat(user.username);
+                div.className = `p-3 flex items-center space-x-3 cursor-pointer hover:bg-slate-700/50 transition ${selectedUser === user.username && currentChatType === 'private' ? 'bg-slate-700' : ''}`;
+                div.onclick = () => selectPrivateChat(user.username);
                 div.innerHTML = `
                     <div class="w-10 h-10 rounded-full bg-slate-700 flex items-center justify-center font-bold text-blue-400">${user.username.charAt(0).toUpperCase()}</div>
                     <div>
@@ -141,8 +155,34 @@
                 .subscribe();
         }
 
-        function selectChat(username) {
+        function selectGroupChat() {
+            currentChatType = 'group';
+            selectedUser = null;
+            
+            document.getElementById('group-tab').className = "p-3.5 flex items-center space-x-3 cursor-pointer transition border-b border-slate-700/50 bg-slate-700";
+            
+            document.getElementById('chat-header').innerHTML = `
+                <div class="flex items-center space-x-3">
+                    <div class="w-9 h-9 rounded-full bg-emerald-600 flex items-center justify-center font-bold text-white">👥</div>
+                    <div>
+                        <h3 class="font-bold text-sm">Umumiy Guruh</h3>
+                        <span class="text-xs text-emerald-400">hamma uchun ochiq</span>
+                    </div>
+                </div>
+            `;
+            document.getElementById('input-area').style.display = 'block';
+            
+            if (activeSubscription) client.removeChannel(activeSubscription);
+            loadGroupMessages();
+            subscribeGroupMessages();
+        }
+
+        function selectPrivateChat(username) {
+            currentChatType = 'private';
             selectedUser = username;
+            
+            document.getElementById('group-tab').className = "p-3.5 flex items-center space-x-3 cursor-pointer hover:bg-slate-700/50 transition border-b border-slate-700/50 bg-slate-800/30";
+
             document.getElementById('chat-header').innerHTML = `
                 <div class="flex items-center space-x-3">
                     <div class="w-9 h-9 rounded-full bg-slate-700 flex items-center justify-center font-bold text-blue-400">${username.charAt(0).toUpperCase()}</div>
@@ -153,8 +193,10 @@
                 </div>
             `;
             document.getElementById('input-area').style.display = 'block';
+
+            if (activeSubscription) client.removeChannel(activeSubscription);
             loadPrivateMessages();
-            subscribeMessages();
+            subscribePrivateMessages();
         }
 
         function handleFileSelect(event) {
@@ -168,6 +210,19 @@
             }
         }
 
+        async function loadGroupMessages() {
+            const { data, error } = await client
+                .from('group_messages')
+                .select('*')
+                .order('inserted_at', { ascending: true });
+
+            if (error) return;
+
+            const container = document.getElementById('messages');
+            container.innerHTML = '';
+            data.forEach(msg => appendMessage(msg, true));
+        }
+
         async function loadPrivateMessages() {
             const { data, error } = await client
                 .from('private_messages')
@@ -179,10 +234,10 @@
 
             const container = document.getElementById('messages');
             container.innerHTML = '';
-            data.forEach(msg => appendMessage(msg));
+            data.forEach(msg => appendMessage(msg, false));
         }
 
-        function appendMessage(msg) {
+        function appendMessage(msg, isGroup) {
             const container = document.getElementById('messages');
             const isMe = msg.sender === currentUser;
 
@@ -200,7 +255,13 @@
                 }
             }
 
+            let senderNameTag = '';
+            if (isGroup && !isMe) {
+                senderNameTag = `<div class="text-[11px] text-blue-400 font-semibold px-1 mb-0.5">${msg.sender}</div>`;
+            }
+
             div.innerHTML = `
+                ${senderNameTag}
                 <div class="px-4 py-2.5 rounded-2xl text-sm ${isMe ? 'bg-blue-600 text-white rounded-br-none' : 'bg-slate-800 text-slate-100 border border-slate-700 rounded-bl-none'} shadow">
                     ${contentHtml}
                 </div>
@@ -210,19 +271,30 @@
             container.scrollTop = container.scrollHeight;
         }
 
-        function subscribeMessages() {
-            client.channel('public:private_messages')
-                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'private_messages' }, payload => {
-                    const msg = payload.new;
-                    if ((msg.sender === currentUser && msg.receiver === selectedUser) || 
-                        (msg.sender === selectedUser && msg.receiver === currentUser)) {
-                        appendMessage(msg);
+        function subscribeGroupMessages() {
+            activeSubscription = client.channel('public:group_messages')
+                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'group_messages' }, payload => {
+                    if (currentChatType === 'group') {
+                        appendMessage(payload.new, true);
                     }
                 })
                 .subscribe();
         }
 
-        async function sendPrivateMessage(e) {
+        function subscribePrivateMessages() {
+            activeSubscription = client.channel('public:private_messages')
+                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'private_messages' }, payload => {
+                    const msg = payload.new;
+                    if (currentChatType === 'private' && 
+                        ((msg.sender === currentUser && msg.receiver === selectedUser) || 
+                         (msg.sender === selectedUser && msg.receiver === currentUser))) {
+                        appendMessage(msg, false);
+                    }
+                })
+                .subscribe();
+        }
+
+        async function sendMessage(e) {
             e.preventDefault();
             const input = document.getElementById('message-input');
             const content = input.value.trim();
@@ -233,7 +305,7 @@
 
             if (selectedFile) {
                 const fileName = `${Date.now()}_${selectedFile.name}`;
-                const { data, error } = await client.storage
+                const { error } = await client.storage
                     .from('chat-files')
                     .upload(fileName, selectedFile);
 
@@ -250,13 +322,22 @@
                 fileType = selectedFile.type;
             }
 
-            await client.from('private_messages').insert([{
-                sender: currentUser,
-                receiver: selectedUser,
-                content: content || (selectedFile ? selectedFile.name : ''),
-                file_url: fileUrl,
-                file_type: fileType
-            }]);
+            if (currentChatType === 'group') {
+                await client.from('group_messages').insert([{
+                    sender: currentUser,
+                    content: content || (selectedFile ? selectedFile.name : ''),
+                    file_url: fileUrl,
+                    file_type: fileType
+                }]);
+            } else if (currentChatType === 'private') {
+                await client.from('private_messages').insert([{
+                    sender: currentUser,
+                    receiver: selectedUser,
+                    content: content || (selectedFile ? selectedFile.name : ''),
+                    file_url: fileUrl,
+                    file_type: fileType
+                }]);
+            }
 
             input.value = '';
             selectedFile = null;
