@@ -11,6 +11,7 @@ let activeSubscription = null;
 let mediaRecorder;
 let audioChunks = [];
 let isRecording = false;
+let heartbeatInterval = null;
 
 window.onload = () => {
     if (currentUser) {
@@ -19,6 +20,7 @@ window.onload = () => {
         document.getElementById('my-avatar').innerText = currentUser.charAt(0).toUpperCase();
         registerAndLoadUsers();
         selectGroupChat();
+        startHeartbeat();
     }
 };
 
@@ -29,13 +31,17 @@ async function login() {
     currentUser = name;
     localStorage.setItem('chat_username', name);
 
-    await client.from('profiles').upsert({ username: name }, { onConflict: 'username' });
+    await client.from('profiles').upsert({ 
+        username: name, 
+        last_seen: new Date() 
+    }, { onConflict: 'username' });
 
     document.getElementById('auth-modal').style.display = 'none';
     document.getElementById('my-name').innerText = currentUser;
     document.getElementById('my-avatar').innerText = currentUser.charAt(0).toUpperCase();
     registerAndLoadUsers();
     selectGroupChat();
+    startHeartbeat();
 }
 
 function logout() {
@@ -43,8 +49,21 @@ function logout() {
     location.reload();
 }
 
+function startHeartbeat() {
+    // Har 10 soniyada foydalanuvchining onlayn vaqtini yangilab turish
+    if (heartbeatInterval) clearInterval(heartbeatInterval);
+    heartbeatInterval = setInterval(async () => {
+        if (currentUser) {
+            await client.from('profiles').upsert({ 
+                username: currentUser, 
+                last_seen: new Date() 
+            }, { onConflict: 'username' });
+        }
+    }, 10000);
+}
+
 async function registerAndLoadUsers() {
-    await client.from('profiles').upsert({ username: currentUser }, { onConflict: 'username' });
+    await client.from('profiles').upsert({ username: currentUser, last_seen: new Date() }, { onConflict: 'username' });
     loadUsers();
     subscribeUsers();
 }
@@ -59,14 +78,33 @@ async function loadUsers() {
     data.forEach(user => {
         if (user.username === currentUser) return;
 
+        // Oxirgi ko'ringan vaqtini hisoblash
+        const lastSeenDate = user.last_seen ? new Date(user.last_seen) : null;
+        const now = new Date();
+        const diffSeconds = lastSeenDate ? Math.floor((now - lastSeenDate) / 1000) : 9999;
+        
+        let statusText = 'oxirgi marta yaqinda';
+        let statusClass = 'text-slate-400';
+
+        if (diffSeconds < 30) {
+            statusText = 'online';
+            statusClass = 'text-emerald-400';
+        } else if (diffSeconds < 60) {
+            statusText = '1 daqiqa oldin';
+        } else if (diffSeconds < 3600) {
+            statusText = `${Math.floor(diffSeconds / 60)} daqiqa oldin`;
+        } else {
+            statusText = `${Math.floor(diffSeconds / 3600)} soat oldin`;
+        }
+
         const div = document.createElement('div');
         div.className = `p-3 flex items-center space-x-3 cursor-pointer hover:bg-slate-700/50 transition ${selectedUser === user.username && currentChatType === 'private' ? 'bg-slate-700' : ''}`;
-        div.onclick = () => selectPrivateChat(user.username);
+        div.onclick = () => selectPrivateChat(user.username, statusText === 'online');
         div.innerHTML = `
             <div class="w-10 h-10 rounded-full bg-slate-700 flex items-center justify-center font-bold text-blue-400">${user.username.charAt(0).toUpperCase()}</div>
             <div>
                 <div class="font-bold text-sm">${user.username}</div>
-                <div class="text-xs text-slate-400">Shaxsiy chat</div>
+                <div class="text-xs ${statusClass}" id="status-${user.username}">${statusText}</div>
             </div>
         `;
         list.appendChild(div);
@@ -103,18 +141,20 @@ function selectGroupChat() {
     subscribeGroupMessages();
 }
 
-function selectPrivateChat(username) {
+function selectPrivateChat(username, isOnline) {
     currentChatType = 'private';
     selectedUser = username;
     
     document.getElementById('group-tab').className = "p-3.5 flex items-center space-x-3 cursor-pointer hover:bg-slate-700/50 transition border-b border-slate-700/50 bg-slate-800/30";
+
+    const statusStr = isOnline ? '<span class="text-xs text-emerald-400">online</span>' : '<span class="text-xs text-slate-400">shaxsiy chat</span>';
 
     document.getElementById('chat-header').innerHTML = `
         <div class="flex items-center space-x-3">
             <div class="w-9 h-9 rounded-full bg-slate-700 flex items-center justify-center font-bold text-blue-400">${username.charAt(0).toUpperCase()}</div>
             <div>
                 <h3 class="font-bold text-sm">${username}</h3>
-                <span class="text-xs text-emerald-400">shaxsiy chat</span>
+                ${statusStr}
             </div>
         </div>
     `;
