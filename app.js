@@ -123,6 +123,15 @@ function selectPrivateChat(username) {
     if (activeSubscription) client.removeChannel(activeSubscription);
     loadPrivateMessages();
     subscribePrivateMessages();
+    markMessagesAsRead(username);
+}
+
+async function markMessagesAsRead(senderName) {
+    await client.from('private_messages')
+        .update({ read: true })
+        .eq('sender', senderName)
+        .eq('receiver', currentUser)
+        .eq('read', false);
 }
 
 function handleFileSelect(event) {
@@ -239,14 +248,16 @@ function appendMessage(msg, isGroup) {
     }
 
     let editedTag = msg.edited ? `<span class="text-[10px] text-slate-400 ml-1">(tahrirlangan)</span>` : '';
+    let readStatus = isMe ? `<span class="${msg.read ? 'text-blue-400 font-bold' : 'text-slate-500'}">✓✓</span>` : '';
 
     div.innerHTML = `
         ${senderNameTag}
         <div class="px-4 py-2.5 rounded-2xl text-sm ${isMe ? 'bg-blue-600 text-white rounded-br-none' : 'bg-slate-800 text-slate-100 border border-slate-700 rounded-bl-none'} shadow relative">
             <span id="content-${msg.id}">${contentHtml}</span> ${editedTag}
         </div>
-        <div class="flex items-center space-x-1 text-[10px] text-slate-500 px-1 mt-0.5">
+        <div class="flex items-center space-x-1 text-[10px] text-slate-400 px-1 mt-0.5">
             <span>${timeStr}</span>
+            ${readStatus}
         </div>
         ${actionButtons}
     `;
@@ -299,6 +310,9 @@ function subscribePrivateMessages() {
                 ((msg.sender === currentUser && msg.receiver === selectedUser) || 
                  (msg.sender === selectedUser && msg.receiver === currentUser))) {
                 appendMessage(msg, false);
+                if (msg.receiver === currentUser) {
+                    markMessagesAsRead(msg.sender);
+                }
             }
         })
         .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'private_messages' }, payload => {
@@ -345,7 +359,8 @@ async function sendMessage(e) {
             receiver: selectedUser,
             content: content || (selectedFile && selectedFile.type.startsWith('audio/') ? '🎙️ Ovozli xabar' : selectedFile.name),
             file_url: fileUrl,
-            file_type: fileType
+            file_type: fileType,
+            read: false
         }]);
     }
 
