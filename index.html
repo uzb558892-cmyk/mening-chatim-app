@@ -61,6 +61,15 @@
 
         <!-- Input Area -->
         <div id="input-area" class="bg-slate-800 border-t border-slate-700 p-3 hidden">
+            <!-- Reply Preview Bar -->
+            <div id="reply-preview-bar" class="hidden items-center justify-between bg-slate-900/60 px-3 py-1.5 rounded-lg mb-2 text-xs border-l-2 border-blue-500">
+                <div>
+                    <span class="text-blue-400 font-bold" id="reply-to-user">Kimga</span>
+                    <p class="text-slate-300 truncate" id="reply-to-text">Xabar...</p>
+                </div>
+                <button onclick="cancelReply()" class="text-slate-400 hover:text-red-400 font-bold px-2">✕</button>
+            </div>
+
             <form onsubmit="sendMessage(event)" class="flex gap-2 items-center">
                 <label class="cursor-pointer bg-slate-700 hover:bg-slate-600 p-3 rounded-xl text-slate-300 transition flex items-center justify-center">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -71,7 +80,6 @@
                 
                 <input type="text" id="message-input" placeholder="Xabar yozing..." autocomplete="off" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 focus:outline-none focus:border-blue-500 text-white text-sm">
                 
-                <!-- Ovoz yozish tugmasi -->
                 <button type="button" id="mic-btn" onclick="toggleVoiceRecording()" class="bg-slate-700 hover:bg-slate-600 p-3 rounded-xl text-slate-300 transition flex items-center justify-center" title="Ovozli xabar">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 100-6 3 3 0 000 6z" />

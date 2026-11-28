@@ -7,6 +7,7 @@ let currentChatType = null;
 let selectedUser = null;
 let selectedFile = null;
 let activeSubscription = null;
+let replyingTo = null;
 
 let mediaRecorder;
 let audioChunks = [];
@@ -31,10 +32,7 @@ async function login() {
     currentUser = name;
     localStorage.setItem('chat_username', name);
 
-    await client.from('profiles').upsert({ 
-        username: name, 
-        last_seen: new Date() 
-    }, { onConflict: 'username' });
+    await client.from('profiles').upsert({ username: name, last_seen: new Date() }, { onConflict: 'username' });
 
     document.getElementById('auth-modal').style.display = 'none';
     document.getElementById('my-name').innerText = currentUser;
@@ -50,14 +48,10 @@ function logout() {
 }
 
 function startHeartbeat() {
-    // Har 10 soniyada foydalanuvchining onlayn vaqtini yangilab turish
     if (heartbeatInterval) clearInterval(heartbeatInterval);
     heartbeatInterval = setInterval(async () => {
         if (currentUser) {
-            await client.from('profiles').upsert({ 
-                username: currentUser, 
-                last_seen: new Date() 
-            }, { onConflict: 'username' });
+            await client.from('profiles').upsert({ username: currentUser, last_seen: new Date() }, { onConflict: 'username' });
         }
     }, 10000);
 }
@@ -78,7 +72,6 @@ async function loadUsers() {
     data.forEach(user => {
         if (user.username === currentUser) return;
 
-        // Oxirgi ko'ringan vaqtini hisoblash
         const lastSeenDate = user.last_seen ? new Date(user.last_seen) : null;
         const now = new Date();
         const diffSeconds = lastSeenDate ? Math.floor((now - lastSeenDate) / 1000) : 9999;
@@ -104,7 +97,7 @@ async function loadUsers() {
             <div class="w-10 h-10 rounded-full bg-slate-700 flex items-center justify-center font-bold text-blue-400">${user.username.charAt(0).toUpperCase()}</div>
             <div>
                 <div class="font-bold text-sm">${user.username}</div>
-                <div class="text-xs ${statusClass}" id="status-${user.username}">${statusText}</div>
+                <div class="text-xs ${statusClass}">${statusText}</div>
             </div>
         `;
         list.appendChild(div);
@@ -122,6 +115,7 @@ function subscribeUsers() {
 function selectGroupChat() {
     currentChatType = 'group';
     selectedUser = null;
+    cancelReply();
     
     document.getElementById('group-tab').className = "p-3.5 flex items-center space-x-3 cursor-pointer transition border-b border-slate-700/50 bg-slate-700";
     
@@ -144,6 +138,7 @@ function selectGroupChat() {
 function selectPrivateChat(username, isOnline) {
     currentChatType = 'private';
     selectedUser = username;
+    cancelReply();
     
     document.getElementById('group-tab').className = "p-3.5 flex items-center space-x-3 cursor-pointer hover:bg-slate-700/50 transition border-b border-slate-700/50 bg-slate-800/30";
 
@@ -195,14 +190,11 @@ async function toggleVoiceRecording() {
             mediaRecorder = new MediaRecorder(stream);
             audioChunks = [];
 
-            mediaRecorder.ondataavailable = event => {
-                audioChunks.push(event.data);
-            };
-
+            mediaRecorder.ondataavailable = event => audioChunks.push(event.data);
             mediaRecorder.onstop = async () => {
                 const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
                 selectedFile = new File([audioBlob], `voice_${Date.now()}.webm`, { type: 'audio/webm' });
-                preview.innerText = `🎙️ Ovozli xabar tayyor. Yuborish tugmasini bosing.`;
+                preview.innerText = `🎙️ Ovozli xabar tayyor. Yuborishni bosing.`;
                 preview.style.display = 'block';
             };
 
@@ -210,10 +202,10 @@ async function toggleVoiceRecording() {
             isRecording = true;
             micBtn.classList.add('bg-red-600', 'text-white', 'animate-pulse');
             micBtn.classList.remove('bg-slate-700', 'text-slate-300');
-            preview.innerText = `🔴 Ovoz yozilmoqda... To'xtatish uchun mikrofonni yana bosing.`;
+            preview.innerText = `🔴 Ovoz yozilmoqda...`;
             preview.style.display = 'block';
         } catch (err) {
-            alert('Mikrofondan foydalanishga ruxsat berilmadi yoki xatolik yuz berdi!');
+            alert('Mikrofonga ruxsat berilmadi!');
         }
     } else {
         mediaRecorder.stop();
@@ -223,28 +215,42 @@ async function toggleVoiceRecording() {
     }
 }
 
+function setReply(sender, content) {
+    replyingTo = `${sender}: ${content}`;
+    document.getElementById('reply-to-user').innerText = sender;
+    document.getElementById('reply-to-text').innerText = content;
+    document.getElementById('reply-preview-bar').style.display = 'flex';
+    document.getElementById('message-input').focus();
+}
+
+function cancelReply() {
+    replyingTo = null;
+    document.getElementById('reply-preview-bar').style.display = 'none';
+}
+
+async function addReaction(msgId, emoji, isGroup) {
+    const tableName = isGroup ? 'group_messages' : 'private_messages';
+    const { data } = await client.from(tableName).select('reactions').eq('id', msgId).single();
+    let reactions = data?.reactions || {};
+    
+    reactions[currentUser] = emoji;
+
+    await client.from(tableName).update({ reactions }).eq('id', msgId);
+}
+
 async function loadGroupMessages() {
-    const { data, error } = await client
-        .from('group_messages')
-        .select('*')
-        .order('inserted_at', { ascending: true });
-
+    const { data, error } = await client.from('group_messages').select('*').order('inserted_at', { ascending: true });
     if (error) return;
-
     const container = document.getElementById('messages');
     container.innerHTML = '';
     data.forEach(msg => appendMessage(msg, true));
 }
 
 async function loadPrivateMessages() {
-    const { data, error } = await client
-        .from('private_messages')
-        .select('*')
+    const { data, error } = await client.from('private_messages').select('*')
         .or(`and(sender.eq.${currentUser},receiver.eq.${selectedUser}),and(sender.eq.${selectedUser},receiver.eq.${currentUser})`)
         .order('inserted_at', { ascending: true });
-
     if (error) return;
-
     const container = document.getElementById('messages');
     container.innerHTML = '';
     data.forEach(msg => appendMessage(msg, false));
@@ -271,72 +277,53 @@ function appendMessage(msg, isGroup) {
         }
     }
 
-    let senderNameTag = '';
-    if (isGroup && !isMe) {
-        senderNameTag = `<div class="text-[11px] text-blue-400 font-semibold px-1 mb-0.5">${msg.sender}</div>`;
-    }
-
-    let actionButtons = '';
-    if (isMe) {
-        actionButtons = `
-            <div class="hidden group-hover:flex items-center space-x-2 mt-1 text-[11px] text-slate-400 px-1">
-                <button onclick="editMessage(${msg.id}, ${isGroup})" class="hover:text-blue-400">Tahrirlash</button>
-                <span>•</span>
-                <button onclick="deleteMessage(${msg.id}, ${isGroup})" class="hover:text-red-400">O'chirish</button>
+    let replyBlock = '';
+    if (msg.reply_to) {
+        replyBlock = `
+            <div class="bg-black/20 border-l-2 border-blue-400 px-2 py-1 mb-1 rounded text-xs text-slate-300">
+                ${escapeHtml(msg.reply_to)}
             </div>
         `;
     }
 
+    let senderNameTag = (isGroup && !isMe) ? `<div class="text-[11px] text-blue-400 font-semibold px-1 mb-0.5">${msg.sender}</div>` : '';
     let editedTag = msg.edited ? `<span class="text-[10px] text-slate-400 ml-1">(tahrirlangan)</span>` : '';
     let readStatus = isMe ? `<span class="${msg.read ? 'text-blue-400 font-bold' : 'text-slate-500'}">✓✓</span>` : '';
+
+    let reactionsHtml = '';
+    if (msg.reactions) {
+        let counts = {};
+        Object.values(msg.reactions).forEach(emoji => { counts[emoji] = (counts[emoji] || 0) + 1; });
+        let badges = Object.entries(counts).map(([emoji, count]) => `<span class="bg-slate-800 border border-slate-700 rounded-full px-1.5 py-0.5 text-[10px] mr-1">${emoji} ${count}</span>`).join('');
+        if (badges) reactionsHtml = `<div class="flex flex-wrap mt-1">${badges}</div>`;
+    }
 
     div.innerHTML = `
         ${senderNameTag}
         <div class="px-4 py-2.5 rounded-2xl text-sm ${isMe ? 'bg-blue-600 text-white rounded-br-none' : 'bg-slate-800 text-slate-100 border border-slate-700 rounded-bl-none'} shadow relative">
+            ${replyBlock}
             <span id="content-${msg.id}">${contentHtml}</span> ${editedTag}
+            
+            <div class="absolute -top-3 ${isMe ? 'right-0' : 'left-0'} hidden group-hover:flex bg-slate-800 border border-slate-700 rounded-full px-2 py-0.5 shadow space-x-1 text-xs">
+                <button onclick="addReaction(${msg.id}, '👍', ${isGroup})">👍</button>
+                <button onclick="addReaction(${msg.id}, '❤️', ${isGroup})">❤️</button>
+                <button onclick="addReaction(${msg.id}, '🔥', ${isGroup})">🔥</button>
+                <button onclick="setReply('${msg.sender}', '${escapeHtml(msg.content).replace(/'/g, "\\'")}')" class="text-blue-400 ml-1">↩️</button>
+            </div>
         </div>
+        ${reactionsHtml}
         <div class="flex items-center space-x-1 text-[10px] text-slate-400 px-1 mt-0.5">
             <span>${timeStr}</span>
             ${readStatus}
         </div>
-        ${actionButtons}
     `;
     container.appendChild(div);
     container.scrollTop = container.scrollHeight;
 }
 
-async function deleteMessage(id, isGroup) {
-    if (!confirm("Xabarni o'chirmoqchimisiz?")) return;
-    const tableName = isGroup ? 'group_messages' : 'private_messages';
-    const { error } = await client.from(tableName).delete().eq('id', id);
-    if (!error) {
-        const el = document.getElementById(`msg-${id}`);
-        if (el) el.remove();
-    }
-}
-
-async function editMessage(id, isGroup) {
-    const newText = prompt("Xabarni tahrirlang:");
-    if (newText === null || newText.trim() === "") return;
-    
-    const tableName = isGroup ? 'group_messages' : 'private_messages';
-    const { error } = await client.from(tableName).update({ content: newText, edited: true }).eq('id', id);
-    if (!error) {
-        if (isGroup) loadGroupMessages();
-        else loadPrivateMessages();
-    }
-}
-
 function subscribeGroupMessages() {
     activeSubscription = client.channel('public:group_messages')
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'group_messages' }, payload => {
-            if (currentChatType === 'group') appendMessage(payload.new, true);
-        })
-        .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'group_messages' }, payload => {
-            const el = document.getElementById(`msg-${payload.old.id}`);
-            if (el) el.remove();
-        })
-        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'group_messages' }, () => {
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'group_messages' }, () => {
             if (currentChatType === 'group') loadGroupMessages();
         })
         .subscribe();
@@ -344,23 +331,14 @@ function subscribeGroupMessages() {
 
 function subscribePrivateMessages() {
     activeSubscription = client.channel('public:private_messages')
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'private_messages' }, payload => {
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'private_messages' }, payload => {
             const msg = payload.new;
             if (currentChatType === 'private' && 
                 ((msg.sender === currentUser && msg.receiver === selectedUser) || 
                  (msg.sender === selectedUser && msg.receiver === currentUser))) {
-                appendMessage(msg, false);
-                if (msg.receiver === currentUser) {
-                    markMessagesAsRead(msg.sender);
-                }
+                loadPrivateMessages();
+                if (msg.receiver === currentUser) markMessagesAsRead(msg.sender);
             }
-        })
-        .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'private_messages' }, payload => {
-            const el = document.getElementById(`msg-${payload.old.id}`);
-            if (el) el.remove();
-        })
-        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'private_messages' }, () => {
-            if (currentChatType === 'private') loadPrivateMessages();
         })
         .subscribe();
 }
@@ -378,7 +356,7 @@ async function sendMessage(e) {
         const fileName = `${Date.now()}_${selectedFile.name}`;
         const { error } = await client.storage.from('chat-files').upload(fileName, selectedFile);
         if (error) {
-            alert('Fayl yuklashda xatolik: ' + error.message);
+            alert('Xatolik: ' + error.message);
             return;
         }
         const { data: publicURL } = client.storage.from('chat-files').getPublicUrl(fileName);
@@ -386,31 +364,31 @@ async function sendMessage(e) {
         fileType = selectedFile.type;
     }
 
+    const messageData = {
+        sender: currentUser,
+        content: content || (selectedFile && selectedFile.type.startsWith('audio/') ? '🎙️ Ovozli xabar' : selectedFile.name),
+        file_url: fileUrl,
+        file_type: fileType,
+        reply_to: replyingTo
+    };
+
     if (currentChatType === 'group') {
-        await client.from('group_messages').insert([{
-            sender: currentUser,
-            content: content || (selectedFile && selectedFile.type.startsWith('audio/') ? '🎙️ Ovozli xabar' : selectedFile.name),
-            file_url: fileUrl,
-            file_type: fileType
-        }]);
+        await client.from('group_messages').insert([messageData]);
     } else if (currentChatType === 'private') {
-        await client.from('private_messages').insert([{
-            sender: currentUser,
-            receiver: selectedUser,
-            content: content || (selectedFile && selectedFile.type.startsWith('audio/') ? '🎙️ Ovozli xabar' : selectedFile.name),
-            file_url: fileUrl,
-            file_type: fileType,
-            read: false
-        }]);
+        messageData.receiver = selectedUser;
+        messageData.read = false;
+        await client.from('private_messages').insert([messageData]);
     }
 
     input.value = '';
     selectedFile = null;
+    cancelReply();
     document.getElementById('file-input').value = '';
     document.getElementById('file-preview').style.display = 'none';
 }
 
 function escapeHtml(text) {
+    if (!text) return '';
     const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
     return text.replace(/[&<>"']/g, function(m) { return map[m]; });
 }
