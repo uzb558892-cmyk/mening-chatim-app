@@ -81,7 +81,7 @@
         const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
         let currentUser = localStorage.getItem('chat_username');
-        let currentChatType = null; // 'group' yoki 'private'
+        let currentChatType = null;
         let selectedUser = null;
         let selectedFile = null;
         let activeSubscription = null;
@@ -92,7 +92,7 @@
                 document.getElementById('my-name').innerText = currentUser;
                 document.getElementById('my-avatar').innerText = currentUser.charAt(0).toUpperCase();
                 registerAndLoadUsers();
-                selectGroupChat(); // Avtomatik umumiy guruh ochiladi
+                selectGroupChat();
             }
         };
 
@@ -242,7 +242,8 @@
             const isMe = msg.sender === currentUser;
 
             const div = document.createElement('div');
-            div.className = `flex flex-col max-w-[75%] ${isMe ? 'self-end items-end' : 'self-start items-start'} mb-2`;
+            div.id = `msg-${msg.id}`;
+            div.className = `flex flex-col max-w-[75%] ${isMe ? 'self-end items-end' : 'self-start items-start'} mb-2 group`;
 
             const timeStr = new Date(msg.inserted_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -260,23 +261,66 @@
                 senderNameTag = `<div class="text-[11px] text-blue-400 font-semibold px-1 mb-0.5">${msg.sender}</div>`;
             }
 
+            let actionButtons = '';
+            if (isMe) {
+                actionButtons = `
+                    <div class="hidden group-hover:flex items-center space-x-2 mt-1 text-[11px] text-slate-400 px-1">
+                        <button onclick="editMessage(${msg.id}, ${isGroup})" class="hover:text-blue-400">Tahrirlash</button>
+                        <span>•</span>
+                        <button onclick="deleteMessage(${msg.id}, ${isGroup})" class="hover:text-red-400">O'chirish</button>
+                    </div>
+                `;
+            }
+
+            let editedTag = msg.edited ? `<span class="text-[10px] text-slate-400 ml-1">(tahrirlangan)</span>` : '';
+
             div.innerHTML = `
                 ${senderNameTag}
-                <div class="px-4 py-2.5 rounded-2xl text-sm ${isMe ? 'bg-blue-600 text-white rounded-br-none' : 'bg-slate-800 text-slate-100 border border-slate-700 rounded-bl-none'} shadow">
-                    ${contentHtml}
+                <div class="px-4 py-2.5 rounded-2xl text-sm ${isMe ? 'bg-blue-600 text-white rounded-br-none' : 'bg-slate-800 text-slate-100 border border-slate-700 rounded-bl-none'} shadow relative">
+                    <span id="content-${msg.id}">${contentHtml}</span> ${editedTag}
                 </div>
-                <div class="text-[10px] text-slate-500 px-1 mt-0.5">${timeStr}</div>
+                <div class="flex items-center space-x-1 text-[10px] text-slate-500 px-1 mt-0.5">
+                    <span>${timeStr}</span>
+                </div>
+                ${actionButtons}
             `;
             container.appendChild(div);
             container.scrollTop = container.scrollHeight;
         }
 
+        async function deleteMessage(id, isGroup) {
+            if (!confirm("Xabarni o'chirmoqchimisiz?")) return;
+            const tableName = isGroup ? 'group_messages' : 'private_messages';
+            const { error } = await client.from(tableName).delete().eq('id', id);
+            if (!error) {
+                const el = document.getElementById(`msg-${id}`);
+                if (el) el.remove();
+            }
+        }
+
+        async function editMessage(id, isGroup) {
+            const newText = prompt("Xabarni tahrirlang:");
+            if (newText === null || newText.trim() === "") return;
+            
+            const tableName = isGroup ? 'group_messages' : 'private_messages';
+            const { error } = await client.from(tableName).update({ content: newText, edited: true }).eq('id', id);
+            if (!error) {
+                if (isGroup) loadGroupMessages();
+                else loadPrivateMessages();
+            }
+        }
+
         function subscribeGroupMessages() {
             activeSubscription = client.channel('public:group_messages')
                 .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'group_messages' }, payload => {
-                    if (currentChatType === 'group') {
-                        appendMessage(payload.new, true);
-                    }
+                    if (currentChatType === 'group') appendMessage(payload.new, true);
+                })
+                .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'group_messages' }, payload => {
+                    const el = document.getElementById(`msg-${payload.old.id}`);
+                    if (el) el.remove();
+                })
+                .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'group_messages' }, () => {
+                    if (currentChatType === 'group') loadGroupMessages();
                 })
                 .subscribe();
         }
@@ -290,6 +334,13 @@
                          (msg.sender === selectedUser && msg.receiver === currentUser))) {
                         appendMessage(msg, false);
                     }
+                })
+                .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'private_messages' }, payload => {
+                    const el = document.getElementById(`msg-${payload.old.id}`);
+                    if (el) el.remove();
+                })
+                .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'private_messages' }, () => {
+                    if (currentChatType === 'private') loadPrivateMessages();
                 })
                 .subscribe();
         }
@@ -305,19 +356,12 @@
 
             if (selectedFile) {
                 const fileName = `${Date.now()}_${selectedFile.name}`;
-                const { error } = await client.storage
-                    .from('chat-files')
-                    .upload(fileName, selectedFile);
-
+                const { error } = await client.storage.from('chat-files').upload(fileName, selectedFile);
                 if (error) {
                     alert('Fayl yuklashda xatolik: ' + error.message);
                     return;
                 }
-
-                const { data: publicURL } = client.storage
-                    .from('chat-files')
-                    .getPublicUrl(fileName);
-
+                const { data: publicURL } = client.storage.from('chat-files').getPublicUrl(fileName);
                 fileUrl = publicURL.publicUrl;
                 fileType = selectedFile.type;
             }
