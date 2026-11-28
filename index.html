@@ -51,10 +51,17 @@
 
         <!-- Input Area -->
         <div id="input-area" class="bg-slate-800 border-t border-slate-700 p-3 hidden">
-            <form onsubmit="sendPrivateMessage(event)" class="flex gap-2">
+            <form onsubmit="sendPrivateMessage(event)" class="flex gap-2 items-center">
+                <label class="cursor-pointer bg-slate-700 hover:bg-slate-600 p-3 rounded-xl text-slate-300 transition flex items-center justify-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
+                    </svg>
+                    <input type="file" id="file-input" class="hidden" onchange="handleFileSelect(event)">
+                </label>
                 <input type="text" id="message-input" placeholder="Xabar yozing..." autocomplete="off" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 focus:outline-none focus:border-blue-500 text-white text-sm">
                 <button type="submit" class="bg-blue-600 hover:bg-blue-500 px-5 py-3 rounded-xl font-semibold text-white transition">Yuborish</button>
             </form>
+            <div id="file-preview" class="text-xs text-emerald-400 mt-2 hidden"></div>
         </div>
     </div>
 
@@ -65,6 +72,7 @@
 
         let currentUser = localStorage.getItem('chat_username');
         let selectedUser = null;
+        let selectedFile = null;
 
         window.onload = () => {
             if (currentUser) {
@@ -149,6 +157,17 @@
             subscribeMessages();
         }
 
+        function handleFileSelect(event) {
+            selectedFile = event.target.files[0];
+            const preview = document.getElementById('file-preview');
+            if (selectedFile) {
+                preview.innerText = `Tanlangan fayl: ${selectedFile.name}`;
+                preview.style.display = 'block';
+            } else {
+                preview.style.display = 'none';
+            }
+        }
+
         async function loadPrivateMessages() {
             const { data, error } = await client
                 .from('private_messages')
@@ -172,9 +191,18 @@
 
             const timeStr = new Date(msg.inserted_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
+            let contentHtml = escapeHtml(msg.content);
+            if (msg.file_url) {
+                if (msg.file_type && msg.file_type.startsWith('image/')) {
+                    contentHtml += `<br><img src="${msg.file_url}" class="mt-2 rounded-xl max-h-48 object-cover">`;
+                } else {
+                    contentHtml += `<br><a href="${msg.file_url}" target="_blank" class="text-blue-300 underline text-xs mt-1 block">📎 Faylni yuklab olish</a>`;
+                }
+            }
+
             div.innerHTML = `
                 <div class="px-4 py-2.5 rounded-2xl text-sm ${isMe ? 'bg-blue-600 text-white rounded-br-none' : 'bg-slate-800 text-slate-100 border border-slate-700 rounded-bl-none'} shadow">
-                    ${escapeHtml(msg.content)}
+                    ${contentHtml}
                 </div>
                 <div class="text-[10px] text-slate-500 px-1 mt-0.5">${timeStr}</div>
             `;
@@ -198,15 +226,42 @@
             e.preventDefault();
             const input = document.getElementById('message-input');
             const content = input.value.trim();
-            if (!content || !selectedUser) return;
+            if (!content && !selectedFile) return;
 
-            input.value = '';
+            let fileUrl = null;
+            let fileType = null;
+
+            if (selectedFile) {
+                const fileName = `${Date.now()}_${selectedFile.name}`;
+                const { data, error } = await client.storage
+                    .from('chat-files')
+                    .upload(fileName, selectedFile);
+
+                if (error) {
+                    alert('Fayl yuklashda xatolik: ' + error.message);
+                    return;
+                }
+
+                const { data: publicURL } = client.storage
+                    .from('chat-files')
+                    .getPublicUrl(fileName);
+
+                fileUrl = publicURL.publicUrl;
+                fileType = selectedFile.type;
+            }
 
             await client.from('private_messages').insert([{
                 sender: currentUser,
                 receiver: selectedUser,
-                content: content
+                content: content || (selectedFile ? selectedFile.name : ''),
+                file_url: fileUrl,
+                file_type: fileType
             }]);
+
+            input.value = '';
+            selectedFile = null;
+            document.getElementById('file-input').value = '';
+            document.getElementById('file-preview').style.display = 'none';
         }
 
         function escapeHtml(text) {
